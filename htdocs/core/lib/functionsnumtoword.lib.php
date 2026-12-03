@@ -29,7 +29,7 @@
  * Function to return a number into a text.
  * May use module NUMBERWORDS if found.
  *
- * @param	float       $num			Number to convert (must be a numeric value, like reported by price2num())
+ * @param	float|int|numeric-string $num	Number to convert (must be a numeric value, like reported by price2num())
  * @param	Translate   $langs			Language
  * @param	string      $currency		''=number to translate | 'XX'=currency code to use into text
  * @param	boolean     $centimes		false=no cents/centimes | true=there is cents/centimes
@@ -55,6 +55,8 @@ function dol_convertToWord($num, $langs, $currency = '', $centimes = false)
 	if (isModEnabled('numberwords')) {
 		$concatWords = $langs->getLabelFromNumber((string) $num, $currency);
 		return $concatWords;
+	} elseif (preg_match('/^es(?:[_-]|$)/i', (string) $langcode)) {
+		return dolConvertToWordSpanish($num, $langs, $currency);
 	} else {
 		$TNum = explode('.', (string) $num);
 
@@ -364,6 +366,101 @@ function dolConvertToWordFrench($num, $langs, $currency = '', $centimes = false)
 	}
 
 	return $result;
+}
+
+
+/**
+ * Write a non-negative integer as a Spanish cardinal.
+ *
+ * @param int  $number               Number to spell
+ * @param bool $beforeMasculineNoun  Use un or veintiún before a masculine number word or currency
+ * @return string                    Number written in Spanish words
+ */
+function dolConvertIntToSpanishWords($number, $beforeMasculineNoun = false)
+{
+	if ($number === 0) {
+		return 'cero';
+	}
+
+	// In Spanish, a billón is a million millions.
+	$scales = array(
+		array(1000000000000000000, 'trillón', 'trillones'),
+		array(1000000000000, 'billón', 'billones'),
+		array(1000000, 'millón', 'millones'),
+	);
+	foreach ($scales as list($scale, $singular, $plural)) {
+		if ($number >= $scale) {
+			$quotient = intdiv($number, $scale);
+			$remainder = $number % $scale;
+			$words = dolConvertIntToSpanishWords($quotient, true).' '.($quotient === 1 ? $singular : $plural);
+			return $words.($remainder > 0 ? ' '.dolConvertIntToSpanishWords($remainder, $beforeMasculineNoun) : '');
+		}
+	}
+
+	if ($number >= 1000) {
+		$thousands = intdiv($number, 1000);
+		$remainder = $number % 1000;
+		$words = ($thousands === 1 ? '' : dolConvertIntToSpanishWords($thousands, true).' ').'mil';
+		return $words.($remainder > 0 ? ' '.dolConvertIntToSpanishWords($remainder, $beforeMasculineNoun) : '');
+	}
+
+	$words = hundreds2text(intdiv($number, 100), intdiv($number % 100, 10), $number % 10);
+	// The legacy converter returns uppercase text with HTML entities, for Mexican documents.
+	$words = strtr(dol_strtolower($words), array('&oacute' => 'ó', '&eacute' => 'é'));
+	$words = trim(preg_replace('/ +/', ' ', $words));
+	if ($beforeMasculineNoun) {
+		return (string) preg_replace('/veintiun$/D', 'veintiún', $words);
+	}
+
+	return (string) preg_replace('/un$/D', 'uno', $words);
+}
+
+/**
+ * Convert a number or amount to words in Spanish without assuming a currency.
+ *
+ * @param float|int|numeric-string $number Number to convert
+ * @param Translate $langs     Language object used for cent labels
+ * @param string    $currency  Currency code or label, if supplied
+ * @return string              Number written in Spanish words
+ */
+function dolConvertToWordSpanish($number, $langs, $currency = '')
+{
+	if (is_string($number) && preg_match('/^[+-]?(?=[0-9]|\.[0-9])([0-9]*)(?:\.([0-9]*))?$/D', trim($number), $parts)) {
+		// Database amounts can be decimal strings. Round their cents without first converting to float.
+		$whole = (int) $parts[1];
+		$fraction = str_pad(substr($parts[2] ?? '', 0, 3), 3, '0');
+		$cents = intdiv((int) $fraction + 5, 10);
+		if ($cents === 100) {
+			$whole = $whole < PHP_INT_MAX ? $whole + 1 : $whole;
+			$cents = 0;
+		}
+	} else {
+		$absoluteNumber = abs(is_string($number) ? (float) $number : $number);
+		$formatted = is_int($absoluteNumber) ? $absoluteNumber.'.00' : number_format($absoluteNumber, 2, '.', '');
+		list($whole, $fraction) = explode('.', $formatted);
+		$whole = (int) $whole;
+		$cents = (int) $fraction;
+	}
+
+	$words = dolConvertIntToSpanishWords($whole, $currency !== '');
+
+	if ($currency !== '') {
+		$words .= ($whole >= 1000000 && $whole % 1000000 === 0 ? ' de ' : ' ').$currency;
+	}
+
+	if ($cents > 0) {
+		if ($currency !== '') {
+			$label = $langs->transnoentitiesnoconv('centimes');
+			if ($cents === 1) {
+				$label = preg_replace('/s$/D', '', $label);
+			}
+			$words .= ' y '.dolConvertIntToSpanishWords($cents, true).' '.$label;
+		} else {
+			$words .= ' coma '.($cents < 10 ? 'cero ' : '').dolConvertIntToSpanishWords($cents);
+		}
+	}
+
+	return ($number < 0 && ($whole !== 0 || $cents !== 0) ? 'menos ' : '').$words;
 }
 
 

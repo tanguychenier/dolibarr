@@ -223,6 +223,78 @@ class FunctionsNumToWordTest extends CommonClassTest
 		unset($conf->global->CONVERT_TO_WORD_FR);
 	}
 
+
+	/**
+	 * Check Spanish cardinal grammar, long scale and a decimal with a leading zero.
+	 *
+	 * @return void
+	 */
+	public function testDolConvertToWordSpanishGrammar()
+	{
+		global $conf;
+
+		$spanish = new Translate('', $conf);
+		$spanish->setDefaultLang('es_ES');
+		$spanish->load('main');
+
+		$this->assertSame('veintiuno', dol_convertToWord(21, $spanish));
+		$this->assertSame('veintidós', dol_convertToWord(22, $spanish));
+		$this->assertSame('quinientos veintiséis', dol_convertToWord(526, $spanish));
+		$this->assertSame('veintiún mil ciento uno', dol_convertToWord(21101, $spanish));
+		$this->assertSame('mil un millones', dol_convertToWord(1001000000, $spanish));
+		$this->assertSame('un billón', dol_convertToWord(1000000000000, $spanish));
+		if (PHP_INT_SIZE >= 8) {
+			$this->assertSame(
+				'nueve mil siete billones ciento noventa y nueve mil doscientos cincuenta y cuatro millones setecientos cuarenta mil novecientos noventa y tres',
+				dol_convertToWord(9007199254740993, $spanish)
+			);
+		}
+		$this->assertSame('menos tres coma cero cinco', dol_convertToWord(-3.05, $spanish));
+	}
+
+	/**
+	 * Keep non-Mexican currency codes and spell cents using the selected locale.
+	 *
+	 * @return void
+	 */
+	public function testDolConvertToWordSpanishCurrency()
+	{
+		global $conf;
+
+		$costaRicanSpanish = new Translate('', $conf);
+		$costaRicanSpanish->setDefaultLang('es_CR');
+		$costaRicanSpanish->load('main');
+
+		$this->assertSame('dieciocho mil cuatrocientos noventa y ocho CRC y cuarenta y cinco centavos', dol_convertToWord(18498.45, $costaRicanSpanish, 'CRC', true));
+		$this->assertSame('veintiún CRC y un centavo', dol_convertToWord(21.01, $costaRicanSpanish, 'CRC', true));
+		$this->assertSame('veintiún CRC y un centavo', dol_convertToWord(21.01, $costaRicanSpanish, 'CRC'));
+		$this->assertSame('cero CRC y siete centavos', dol_convertToWord(0.07, $costaRicanSpanish, 'CRC', true));
+		$this->assertSame('un millón de CRC', dol_convertToWord(1000000, $costaRicanSpanish, 'CRC', true));
+	}
+
+	/**
+	 * Round fixed-point strings with their original digits intact.
+	 *
+	 * @return void
+	 */
+	public function testDolConvertToWordSpanishDecimalStrings()
+	{
+		global $conf;
+
+		$spanish = new Translate('', $conf);
+		$spanish->setDefaultLang('es_ES');
+		$spanish->load('main');
+
+		$this->assertSame('menos un EUR y un céntimo', dol_convertToWord('-00001.005', $spanish, 'EUR'));
+		$this->assertSame('cien EUR', dol_convertToWord('+00099.995', $spanish, 'EUR'));
+		$this->assertSame('cero EUR y ocho céntimos', dol_convertToWord('.075', $spanish, 'EUR'));
+		if (PHP_INT_SIZE >= 8) {
+			$whole = 'nueve mil siete billones ciento noventa y nueve mil doscientos cincuenta y cuatro millones setecientos cuarenta mil novecientos noventa y tres EUR';
+			$this->assertSame($whole, dol_convertToWord('9007199254740993.00000000', $spanish, 'EUR'));
+			$this->assertSame($whole.' y veinticinco céntimos', dol_convertToWord('9007199254740993.25', $spanish, 'EUR'));
+		}
+	}
+
 	/**
 	 * Non-regression test for the cents extraction bug (e.g. 0.07 must be 7 cents, not 70),
 	 * checked on the generic (non-French) path in English.
