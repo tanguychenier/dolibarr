@@ -417,6 +417,8 @@ class Recruitments extends DolibarrApi
 	/**
 	 * Create candidature object
 	 *
+	 * The JSON request body requires the lowercase `email` field, for example `{"email":"candidate@example.com"}`.
+	 *
 	 * @param array $request_data   Request data
 	 * @phan-param ?array<string,string> $request_data
 	 * @phpstan-param ?array<string,string> $request_data
