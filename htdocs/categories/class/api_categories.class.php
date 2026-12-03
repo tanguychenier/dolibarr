@@ -330,7 +330,7 @@ class Categories extends DolibarrApi
 	 * Get the list of categories linked to an object
 	 *
 	 * @param int       $id         Object ID
-	 * @param string	$type		Type of category ('member', 'customer', 'supplier', 'product', 'contact', 'project', 'actioncomm')
+	 * @param string	$type		Type of object ('member', 'customer', 'supplier', 'product', 'contact', 'project', 'knowledgemanagement', 'actioncomm', 'user', 'warehouse', 'ticket', 'fichinter')
 	 * @param string	$sortfield	Sort field
 	 * @param string	$sortorder	Sort order
 	 * @param int		$limit		Limit for list
@@ -358,8 +358,8 @@ class Categories extends DolibarrApi
 			Categorie::TYPE_WAREHOUSE,
 			Categorie::TYPE_TICKET,
 			Categorie::TYPE_FICHINTER
-		])) {
-			throw new RestException(403);
+		], true)) {
+			throw new RestException(400, 'Unsupported category object type.');
 		}
 
 		if ($type == Categorie::TYPE_PRODUCT && !DolibarrApiAccess::$user->hasRight('produit', 'lire') && !DolibarrApiAccess::$user->hasRight('service', 'lire')) {
@@ -880,7 +880,7 @@ class Categories extends DolibarrApi
 	 * Get the list of objects in a category.
 	 *
 	 * @param int        $id         ID of category
-	 * @param string     $type       Type of category ('member', 'customer', 'supplier', 'product', 'contact', 'project')
+	 * @param string     $type       Type of object ('member', 'customer', 'supplier', 'product', 'contact', 'project', 'ticket')
 	 * @param int        $onlyids    Return only ids of objects (consume less memory)
 	 *
 	 * @return mixed
@@ -896,7 +896,10 @@ class Categories extends DolibarrApi
 		}
 
 		if (empty($type)) {
-			throw new RestException(500, 'The "type" parameter is required.');
+			throw new RestException(400, 'The "type" parameter is required.');
+		}
+		if (!isset($this->category->MAP_OBJ_CLASS[$type])) {
+			throw new RestException(400, 'Unsupported category object type.');
 		}
 
 		$result = $this->category->fetch($id);
