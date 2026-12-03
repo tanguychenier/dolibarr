@@ -91,6 +91,46 @@ class FactureTest extends CommonClassTest
 	}
 
 	/**
+	 * Reject a payment term with no day for its monthly due date rule.
+	 *
+	 * @return void
+	 */
+	public function testInvoiceCreationRejectsInvalidDueDate()
+	{
+		global $conf, $db, $langs, $user;
+
+		$sql = 'INSERT INTO '.$db->prefix().'c_payment_term (entity, code, libelle, type_cdr, nbjour, decalage)';
+		$sql .= " VALUES (".((int) $conf->entity).", 'TESTDUEDATE', 'Monthly term without a day', 2, 7, 0)";
+		$this->assertNotFalse($db->query($sql));
+		$paymentTermId = (int) $db->last_insert_id($db->prefix().'c_payment_term');
+		$this->assertGreaterThan(0, $paymentTermId);
+
+		$langs->load('errors');
+		$expectedError = $langs->trans('ErrorInvalidInvoiceDueDate');
+		$invoice = new Facture($db);
+		$invoice->initAsSpecimen('nolines');
+		$invoice->cond_reglement_code = '';
+		$invoice->cond_reglement_id = $paymentTermId;
+		$this->assertSame(-1, $invoice->create($user));
+		$this->assertSame($expectedError, $invoice->error);
+
+		require_once DOL_DOCUMENT_ROOT.'/fourn/class/fournisseur.facture.class.php';
+		$supplierInvoice = new FactureFournisseur($db);
+		$supplierInvoice->socid = $invoice->socid;
+		$supplierInvoice->date = $invoice->date;
+		$supplierInvoice->cond_reglement_id = $paymentTermId;
+		// Exercise the string error returned to the supplier invoice card by its date calculation.
+		$supplierInvoice->date_echeance = $supplierInvoice->calculate_date_lim_reglement();
+		$this->assertSame(-1, $supplierInvoice->create($user));
+		$this->assertSame($expectedError, $supplierInvoice->error);
+
+		$oldDate = dol_mktime(0, 0, 0, 12, 31, 1969, 'tzserver');
+		$this->assertLessThan(0, $oldDate);
+		$this->assertGreaterThan(0, $invoice->create($user, 0, $oldDate));
+		$this->assertEquals($oldDate, $invoice->date_lim_reglement);
+	}
+
+	/**
 	 * testSendEmailsRemindersTemplateNotFound
 	 *
 	 * @return  void

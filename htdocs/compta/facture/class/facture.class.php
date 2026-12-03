@@ -705,10 +705,14 @@ class Facture extends CommonInvoice
 				dol_syslog(__METHOD__ . ' Error in calculate_date_lim_reglement. We got ' . $duedate, LOG_ERR);
 				return -1;
 			}*/
-			$this->date_lim_reglement = $duedate;
 		} else {
-			$this->date_lim_reglement = $forceduedate;
+			$duedate = $forceduedate;
 		}
+		if (!$this->checkDueDateCalculationResult($duedate)) {
+			$this->db->rollback();
+			return -1;
+		}
+		$this->date_lim_reglement = $duedate;
 
 		// Insert into database
 		$socid = $this->socid;

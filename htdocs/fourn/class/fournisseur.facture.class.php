@@ -554,8 +554,13 @@ class FactureFournisseur extends CommonInvoice
 		}
 
 		// Define due date if not already defined
+		$dueDate = !empty($forceduedate) ? $forceduedate : $this->date_echeance;
+		if (!$this->checkDueDateCalculationResult($dueDate)) {
+			$this->db->rollback();
+			return -1;
+		}
 		if (!empty($forceduedate)) {
-			$this->date_echeance = $forceduedate;
+			$this->date_echeance = $dueDate;
 		}
 
 		$sql = "INSERT INTO ".MAIN_DB_PREFIX."facture_fourn (";
