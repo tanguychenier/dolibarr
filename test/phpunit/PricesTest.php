@@ -60,6 +60,45 @@ if (getDolGlobalString('MAIN_ROUNDING_RULE_TOT')) {
 class PricesTest extends CommonClassTest
 {
 	/**
+	 * Floating-point noise does not extend the configured price display precision.
+	 *
+	 * @return void
+	 */
+	public function testPriceIgnoresFloatingPointResidues()
+	{
+		global $conf;
+
+		$previousLimit = $conf->global->MAIN_MAX_DECIMALS_SHOWN ?? null;
+		$previousPrecision = ini_get('precision');
+		$conf->global->MAIN_MAX_DECIMALS_SHOWN = '8...';
+		ini_set('precision', '-1');
+		try {
+			$this->assertSame('0.00', price(0.1 + 0.7 - 0.8, 0, 'none', 1, 2));
+			$this->assertSame('0.00', price(1000.20 - 1000.00 - 0.20, 0, 'none', 1, 2));
+			$this->assertSame('0.00', price(-(1000.20 - 1000.00 - 0.20), 0, 'none', 1, 2));
+			$this->assertSame('0.30', price(0.1 + 0.2, 0, 'none', 1, 2));
+			$this->assertSame('0.0035', price(0.0035, 0, 'none', 1, 2));
+			$this->assertSame('0.33333333...', price(1 / 3, 0, 'none', 1, 2));
+			$this->assertSame('0.30000000...', price('0.30000000000000004', 0, 'none', 1, 2));
+			$this->assertSame('0.00000000...', price('0.0000000049999', 0, 'none', 1, 2));
+			$this->assertSame('0.00000001...', price(0.00000001234567890123, 0, 'none', 1, 2));
+
+			$nearOne = 1 - PHP_FLOAT_EPSILON;
+			$preciseAmount = number_format($nearOne, 18, '.', '');
+			$this->assertSame($preciseAmount.'...', price($nearOne, 0, 'none', 1, 2, 18));
+
+			$conf->global->MAIN_MAX_DECIMALS_SHOWN = '18...';
+			$this->assertSame('0.000000000000000001...', price(1.234567890123456e-18, 0, 'none', 1, 2));
+
+			unset($conf->global->MAIN_MAX_DECIMALS_SHOWN);
+			$this->assertSame($preciseAmount, price($nearOne, 0, 'none', 1, 2, 18));
+		} finally {
+			$conf->global->MAIN_MAX_DECIMALS_SHOWN = $previousLimit;
+			ini_set('precision', (string) $previousPrecision);
+		}
+	}
+
+	/**
 	 * Test function for calculating price total
 	 *
 	 * @return 	boolean

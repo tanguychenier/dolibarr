@@ -7781,6 +7781,18 @@ function price($amount, $form = 0, $outlangs = '', $trunc = 1, $rounding = -1, $
 	}
 	//print "outlangs=".$outlangs->defaultlang." amount=".$amount." html=".$form." trunc=".$trunc." nbdecimal=".$nbdecimal." dec='".$dec."' thousand='".$thousand."'<br>";
 
+	$maxDecimalsShown = getDolGlobalString('MAIN_MAX_DECIMALS_SHOWN');
+	$nbdecimalmaxshown = (int) str_replace('...', '', $maxDecimalsShown);
+	$usesDisplayPrecision = (string) $forcerounding === '-1' || (string) $forcerounding === '';
+	if ($trunc && is_float($amount) && $usesDisplayPrecision && $nbdecimalmaxshown > 0 && $nbdecimalmaxshown < PHP_FLOAT_DIG) {
+		// A cancellation can leave a residue larger than the epsilon of its near-zero result.
+		// If it rounds to zero at the display precision, format it as zero.
+		$displayAmount = round($amount, $nbdecimalmaxshown);
+		if ($displayAmount === 0.0 || abs($displayAmount - $amount) <= PHP_FLOAT_EPSILON * max(1.0, abs($amount))) {
+			$amount = $displayAmount;
+		}
+	}
+
 	//print "amount=".$amount."-";
 	$amount = str_replace(',', '.', $amount); // should be useless
 	//print $amount."-";
@@ -7796,17 +7808,16 @@ function price($amount, $form = 0, $outlangs = '', $trunc = 1, $rounding = -1, $
 	}
 
 	// If nbdecimal is higher than max to show
-	$nbdecimalmaxshown = (int) str_replace('...', '', getDolGlobalString('MAIN_MAX_DECIMALS_SHOWN'));
 	if ($trunc && $nbdecimal > $nbdecimalmaxshown) {
 		$nbdecimal = $nbdecimalmaxshown;
-		if (preg_match('/\.\.\./i', getDolGlobalString('MAIN_MAX_DECIMALS_SHOWN'))) {
+		if (preg_match('/\.\.\./i', $maxDecimalsShown)) {
 			// If output is truncated, we show ...
 			$end = '...';
 		}
 	}
 
 	// If force rounding
-	if ((string) $forcerounding != '-1' && (string) $forcerounding != '') {
+	if (!$usesDisplayPrecision) {
 		if ($forcerounding === 'MU') {
 			$nbdecimal = getDolGlobalInt('MAIN_MAX_DECIMALS_UNIT');
 		} elseif ($forcerounding === 'MT') {
