@@ -37,6 +37,8 @@ abstract class CommonInvoice extends CommonObject
 {
 	use CommonIncoterm;
 
+	private const INVALID_PAYMENT_TERM_DATE_ERROR = 'Bad value for type_cdr in database for record cond_reglement = ';
+
 	/**
 	 * @var string		Label used as ref for template invoices
 	 */
@@ -1434,10 +1436,28 @@ abstract class CommonInvoice extends CommonObject
 				$datelim = $date_lim_next;
 			}
 		} else {
-			return 'Bad value for type_cdr in database for record cond_reglement = '.$cond_reglement;
+			return self::INVALID_PAYMENT_TERM_DATE_ERROR.$cond_reglement;
 		}
 
 		return $datelim;
+	}
+
+	/**
+	 * Reject the payment term calculation error before invoice creation stores a due date.
+	 *
+	 * @param int|string|null $dueDate Submitted or calculated due date
+	 * @return bool Whether invoice creation can continue
+	 */
+	protected function checkDueDateCalculationResult($dueDate)
+	{
+		global $langs;
+
+		if (is_string($dueDate) && strpos($dueDate, self::INVALID_PAYMENT_TERM_DATE_ERROR) === 0) {
+			$langs->load('errors');
+			$this->error = $langs->trans('ErrorInvalidInvoiceDueDate');
+			return false;
+		}
+		return true;
 	}
 
 	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps

@@ -53,6 +53,7 @@ ErrorPHPDoesNotSupport=Your PHP installation does not support functions %s.
 ErrorSupportedFormatAre=Supported formats are: %s
 ErrorBadDateFormat=Value '%s' has wrong date format
 ErrorWrongDate=Date is not correct!
+ErrorInvalidInvoiceDueDate=Unable to determine the invoice due date. Check the payment term or enter a due date.
 ErrorFailedToWriteInDir=Failed to write in directory %s
 ErrorFailedToBuildArchive=Failed to build archive file %s
 ErrorFoundBadEmailInFile=Found incorrect email syntax for %s lines in file (example line %s with email=%s)
