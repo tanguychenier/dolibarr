@@ -1047,8 +1047,17 @@ class FormMail extends Form
 					if ($this->param["models"] == 'member') {
 						$typeforonlinepayment = 'member'; // TODO use detection on something else than template
 					}
-					$url = getOnlinePaymentUrl(0, $typeforonlinepayment, $this->substit['__REF__']);
-					$paymenturl = $url;
+					if ($typeforonlinepayment === 'member' && !empty($this->substit['__ONLINE_PAYMENT_URL__'])) {
+						// The member substitution context has already built a link with the subscription amount.
+						$memberPaymentUrl = $this->substit['__ONLINE_PAYMENT_URL__'];
+						parse_str((string) parse_url($memberPaymentUrl, PHP_URL_QUERY), $paymentParameters);
+						if (($paymentParameters['ref'] ?? null) === (string) $this->substit['__REF__']) {
+							$paymenturl = $memberPaymentUrl;
+						}
+					}
+					if (!$paymenturl) {
+						$paymenturl = getOnlinePaymentUrl(0, $typeforonlinepayment, $this->substit['__REF__']);
+					}
 				}
 
 				if (count($validpaymentmethod) > 0 && $paymenturl) {

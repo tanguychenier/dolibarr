@@ -341,6 +341,54 @@ class FormTest extends CommonClassTest
 	}
 
 	/**
+	 * The member email template keeps the amount in the precomputed payment link.
+	 *
+	 * @return void
+	 */
+	public function testMemberEmailTemplateKeepsPaymentAmount()
+	{
+		global $conf, $db;
+		require_once DOL_DOCUMENT_ROOT.'/core/class/html.formmail.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/payments.lib.php';
+
+		$previousPaypal = $conf->modules['paypal'] ?? null;
+		$conf->modules['paypal'] = 1;
+		try {
+			$sql = 'INSERT INTO '.$db->prefix().'c_email_templates (entity, module, type_template, private, label, position, active, topic, content)';
+			$sql .= " VALUES (".((int) $conf->entity).", 'adherent', 'member', 0, 'TestMemberPaymentLink', 1, 1, 'Renewal', 'Renewal link: __ONLINE_PAYMENT_URL__')";
+			$this->assertNotFalse($db->query($sql));
+			$templateId = (int) $db->last_insert_id($db->prefix().'c_email_templates');
+			$memberRef = 'TESTMEMBER';
+			$paymentUrl = getOnlinePaymentUrl(0, 'member', $memberRef, 45);
+
+			$formMail = new FormMail($db);
+			$formMail->param['models'] = 'member';
+			$formMail->param['models_id'] = $templateId;
+			$formMail->param['returnurl'] = '';
+			$formMail->withbodyreadonly = 1;
+			$formMail->substit['__REF__'] = $memberRef;
+			$formMail->substit['__ONLINE_PAYMENT_URL__'] = $paymentUrl;
+
+			$document = new DOMDocument();
+			$document->loadHTML($formMail->get_form(), LIBXML_NOERROR | LIBXML_NOWARNING);
+			$xpath = new DOMXPath($document);
+			$message = $xpath->query('//input[@name="message"]')->item(0);
+			$this->assertNotNull($message);
+			$this->assertSame('Renewal link: '.$paymentUrl, $message->getAttribute('value'));
+
+			$formMail->substit['__REF__'] = 'OTHERMEMBER';
+			$formMail->get_form();
+			$this->assertSame(getOnlinePaymentUrl(0, 'member', 'OTHERMEMBER'), $formMail->substit['__ONLINE_PAYMENT_URL__']);
+		} finally {
+			if ($previousPaypal === null) {
+				unset($conf->modules['paypal']);
+			} else {
+				$conf->modules['paypal'] = $previousPaypal;
+			}
+		}
+	}
+
+	/**
 	 * Build a populated cache without changing the VAT dictionary in the database.
 	 *
 	 * @return Form
