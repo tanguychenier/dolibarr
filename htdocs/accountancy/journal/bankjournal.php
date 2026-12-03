@@ -246,6 +246,7 @@ $tabbq = array();
 $tabtp = array();
 $tabtype = array();
 $tabmoreinfo = array();
+$miscPaymentSubledgers = array();
 
 '
 @phan-var-force array<array{id:mixed,name:mixed,code_compta_client:string,email:string}> $tabcompany
@@ -653,6 +654,9 @@ if ($result) {
 					$account_subledger = (!empty($paymentvariousstatic->subledger_account) ? $paymentvariousstatic->subledger_account : ''); // NotDefined is a reserved word
 					$tabpay[$obj->rowid]["account_various"] = $account_various;
 					$tabtp[$obj->rowid][$account_subledger] = isset($tabtp[$obj->rowid][$account_subledger]) ? $tabtp[$obj->rowid][$account_subledger] + $amounttouse : $amounttouse;
+					if ($account_subledger !== '' && empty($tabcompany[$obj->rowid]['name'])) {
+						$miscPaymentSubledgers[$account_subledger] = $account_subledger;
+					}
 				} elseif ($links[$key]['type'] == 'payment_loan') {
 					$paymentloanstatic->id = $links[$key]['url_id'];
 					$paymentloanstatic->ref = (string) $links[$key]['url_id'];
@@ -725,6 +729,42 @@ if ($result) {
 // Write bookkeeping
 if (!$error && $action == 'writebookkeeping' && $user->hasRight('accounting', 'bind', 'write')) {
 	$now = dol_now();
+
+	$miscPaymentSubledgerLabels = array();
+	if ($miscPaymentSubledgers) {
+		$escapedCodes = array();
+		foreach ($miscPaymentSubledgers as $code) {
+			$escapedCodes[] = "'".$db->escape((string) $code)."'";
+		}
+		$codes = implode(',', $escapedCodes);
+		$usePerEntityCodes = getDolGlobalBool('MAIN_COMPANY_PERENTITY_SHARED');
+		$customerCode = $usePerEntityCodes ? 'spe.accountancy_code_customer' : 's.code_compta';
+		$supplierCode = $usePerEntityCodes ? 'spe.accountancy_code_supplier' : 's.code_compta_fournisseur';
+		$sql = "SELECT s.nom, ".$customerCode." AS customer_code, ".$supplierCode." AS supplier_code";
+		$sql .= " FROM ".MAIN_DB_PREFIX."societe AS s";
+		if ($usePerEntityCodes) {
+			$sql .= " INNER JOIN ".MAIN_DB_PREFIX."societe_perentity AS spe ON spe.fk_soc = s.rowid AND spe.entity = ".((int) $conf->entity);
+		}
+		$sql .= " WHERE s.entity IN (".getEntity('societe').") AND s.nom <> ''";
+		$sql .= " AND (".$customerCode." IN (".$codes.") OR ".$supplierCode." IN (".$codes."))";
+		$sql .= " UNION ALL SELECT '', u.accountancy_code, NULL FROM ".MAIN_DB_PREFIX."user AS u";
+		$sql .= " WHERE u.entity IN (".getEntity('user').") AND u.accountancy_code IN (".$codes.")";
+		$resql = $db->query($sql);
+		if ($resql) {
+			while ($company = $db->fetch_object($resql)) {
+				$label = (string) $company->nom;
+				foreach (array($company->customer_code, $company->supplier_code) as $code) {
+					$code = (string) $code;
+					if (isset($miscPaymentSubledgers[$code])) {
+						// A code shared with another name or an employee has no unique third-party label.
+						$previousLabel = $miscPaymentSubledgerLabels[$code] ?? $label;
+						$miscPaymentSubledgerLabels[$code] = ($previousLabel === $label ? $label : '');
+					}
+				}
+			}
+			$db->free($resql);
+		}
+	}
 
 	$accountingaccountcustomer = new AccountingAccount($db);
 	$accountingaccountcustomer->fetch(0, getDolGlobalString('ACCOUNTING_ACCOUNT_CUSTOMER'), true);
@@ -943,7 +983,7 @@ if (!$error && $action == 'writebookkeeping' && $user->hasRight('accounting', 'b
 							$bookkeeping->label_compte = $accountingaccount->label;
 						} elseif ($tabtype[$key] == 'payment_various') {
 							$bookkeeping->subledger_account = $k;
-							$bookkeeping->subledger_label = $tabcompany[$key]['name'];
+							$bookkeeping->subledger_label = ($tabcompany[$key]['name'] ?? '') ?: ($miscPaymentSubledgerLabels[$k] ?? '');
 							if (empty($conf->cache['accountingaccountincurrententity'][$tabpay[$key]["account_various"]])) {
 								$accountingaccount = new AccountingAccount($db);
 								$accountingaccount->fetch(0, $tabpay[$key]["account_various"], true);
